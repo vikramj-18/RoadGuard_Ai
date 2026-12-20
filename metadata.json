@@ -1,0 +1,6 @@
+{
+  "name": "ROADGUARD AI",
+  "description": "Autonomous Multi-Agent Predictive Road Safety Intelligence Ecosystem — Predict. Prevent. Protect.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

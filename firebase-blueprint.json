@@ -1,0 +1,326 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII isolated from public reads",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "traffic_authority", "analyst", "emergency_coordinator", "viewer"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "RBAC role mapping document controlling authorization across operational collections",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["super_admin", "traffic_authority", "analyst", "emergency_coordinator", "viewer"] },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "orgId", "active", "createdAt", "updatedAt"]
+    },
+    "RoadSegment": {
+      "title": "RoadSegment",
+      "description": "Geospatial monitored road segment with explainable risk scoring factors",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "corridor": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 120 },
+        "roadClass": { "type": "string", "enum": ["expressway", "arterial", "collector", "urban_intersection", "school_zone", "pedestrian_corridor"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "endLat": { "type": "number" },
+        "endLng": { "type": "number" },
+        "lanes": { "type": "integer" },
+        "speedLimitKmh": { "type": "integer" },
+        "trafficVolume": { "type": "integer" },
+        "weatherCondition": { "type": "string", "maxLength": 80 },
+        "visibilityKm": { "type": "number" },
+        "roadSurface": { "type": "string", "enum": ["dry", "wet", "slick", "damaged", "unknown"] },
+        "historicalIncidentScore": { "type": "number" },
+        "nearMissFrequency": { "type": "number" },
+        "pedestrianExposure": { "type": "number" },
+        "riskScore": { "type": "number" },
+        "riskLevel": { "type": "string", "enum": ["low", "moderate", "high", "critical"] },
+        "confidence": { "type": "number" },
+        "dataSource": { "type": "string", "enum": ["sample_dataset", "csv_import", "field_entry", "weather_enriched"] },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "corridor", "region", "roadClass", "lat", "lng", "endLat", "endLng", "riskScore", "riskLevel", "confidence", "dataSource", "orgId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CameraSource": {
+      "title": "CameraSource",
+      "description": "Traffic camera source metadata and honest connection state",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "segmentId": { "type": "string", "maxLength": 128 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "sourceType": { "type": "string", "enum": ["uploaded_video", "rtsp_stream", "http_mjpeg", "sample_frame"] },
+        "status": { "type": "string", "enum": ["unconfigured", "disconnected", "sample_media", "active"] },
+        "calibrated": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "segmentId", "lat", "lng", "sourceType", "status", "calibrated", "orgId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Managed road safety incident with lifecycle status and human verification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["collision", "near_miss", "pedestrian_conflict", "hazardous_driving", "road_hazard", "infrastructure_fault", "weather_disruption"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "status": { "type": "string", "enum": ["reported", "under_verification", "verified", "response_recommended", "response_initiated", "resolved", "closed"] },
+        "segmentId": { "type": "string", "maxLength": 128 },
+        "locationLabel": { "type": "string", "maxLength": 180 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "source": { "type": "string", "enum": ["ai_detected", "manual_report", "csv_import", "sample_dataset"] },
+        "confidence": { "type": "number" },
+        "assignedTo": { "type": "string", "maxLength": 128 },
+        "recommendedHospital": { "type": "string", "maxLength": 200 },
+        "humanVerified": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "category", "severity", "status", "locationLabel", "lat", "lng", "source", "confidence", "humanVerified", "orgId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "IncidentComment": {
+      "title": "IncidentComment",
+      "description": "Internal review comment attached to an incident",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "body", "createdAt"]
+    },
+    "NearMissEvent": {
+      "title": "NearMissEvent",
+      "description": "Collision prediction and near-miss event computed from trajectories",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "segmentId": { "type": "string", "maxLength": 128 },
+        "locationLabel": { "type": "string", "maxLength": 160 },
+        "eventType": { "type": "string", "enum": ["rear_end", "lateral_merge", "t_bone_conflict", "head_on_risk", "pedestrian_near_miss", "cyclist_conflict"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "ttcSeconds": { "type": "number" },
+        "cpaMeters": { "type": "number" },
+        "relativeSpeedKmh": { "type": "number" },
+        "collisionRiskPct": { "type": "number" },
+        "confidence": { "type": "number" },
+        "calibrated": { "type": "boolean" },
+        "participantsSummary": { "type": "string", "maxLength": 240 },
+        "explanation": { "type": "string", "maxLength": 1200 },
+        "recommendedAction": { "type": "string", "maxLength": 600 },
+        "sourceType": { "type": "string", "enum": ["video_analysis", "image_analysis", "kinematic_calc", "sample_dataset"] },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "locationLabel", "eventType", "severity", "ttcSeconds", "cpaMeters", "collisionRiskPct", "confidence", "calibrated", "participantsSummary", "explanation", "sourceType", "orgId", "createdBy", "createdAt"]
+    },
+    "BehaviourEvent": {
+      "title": "BehaviourEvent",
+      "description": "Vehicle driving behaviour indicator flagged for analyst review",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "segmentId": { "type": "string", "maxLength": 128 },
+        "locationLabel": { "type": "string", "maxLength": 160 },
+        "objectId": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "enum": ["aggressive_lane_change", "unsafe_overtaking", "tailgating", "abrupt_braking", "speed_variance", "wrong_way_indicator"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "evidence": { "type": "string", "maxLength": 800 },
+        "confidence": { "type": "number" },
+        "riskContribution": { "type": "number" },
+        "reviewed": { "type": "boolean" },
+        "sourceType": { "type": "string", "enum": ["video_analysis", "image_analysis", "sample_dataset"] },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "locationLabel", "objectId", "category", "severity", "evidence", "confidence", "riskContribution", "reviewed", "sourceType", "orgId", "createdBy", "createdAt"]
+    },
+    "PedestrianConflict": {
+      "title": "PedestrianConflict",
+      "description": "Vulnerable road user conflict event at crossings or walkways",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "segmentId": { "type": "string", "maxLength": 128 },
+        "crossingLabel": { "type": "string", "maxLength": 160 },
+        "conflictType": { "type": "string", "enum": ["unyielding_turn", "midblock_crossing", "signal_phase_conflict", "poor_visibility_approach", "cyclist_door_zone"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "pedestrianCount": { "type": "integer" },
+        "minProximityMeters": { "type": "number" },
+        "calibrated": { "type": "boolean" },
+        "recommendedIntervention": { "type": "string", "maxLength": 500 },
+        "confidence": { "type": "number" },
+        "sourceType": { "type": "string", "enum": ["image_analysis", "video_analysis", "sample_dataset"] },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "crossingLabel", "conflictType", "severity", "pedestrianCount", "minProximityMeters", "calibrated", "recommendedIntervention", "confidence", "sourceType", "orgId", "createdBy", "createdAt"]
+    },
+    "SimulationScenario": {
+      "title": "SimulationScenario",
+      "description": "Digital twin traffic safety simulation scenario and computational results",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "segmentId": { "type": "string", "maxLength": 128 },
+        "engineMode": { "type": "string", "enum": ["fallback_kinematic", "sumo"] },
+        "trafficVolumePct": { "type": "number" },
+        "pedestrianActivityPct": { "type": "number" },
+        "speedLimitKmh": { "type": "integer" },
+        "signalGreenSec": { "type": "integer" },
+        "roadClosed": { "type": "boolean" },
+        "hasPedestrianCrossing": { "type": "boolean" },
+        "baselineRiskScore": { "type": "number" },
+        "simulatedRiskScore": { "type": "number" },
+        "estimatedConflicts": { "type": "number" },
+        "avgDelaySec": { "type": "number" },
+        "congestionIndex": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 800 },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "engineMode", "trafficVolumePct", "pedestrianActivityPct", "speedLimitKmh", "signalGreenSec", "roadClosed", "hasPedestrianCrossing", "baselineRiskScore", "simulatedRiskScore", "estimatedConflicts", "avgDelaySec", "congestionIndex", "summary", "orgId", "createdBy", "createdAt"]
+    },
+    "AgentExecution": {
+      "title": "AgentExecution",
+      "description": "Multi-agent orchestrator execution audit record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["completed", "failed", "skipped"] },
+        "durationMs": { "type": "integer" },
+        "inputSource": { "type": "string", "maxLength": 160 },
+        "outputSummary": { "type": "string", "maxLength": 1200 },
+        "errorMessage": { "type": "string", "maxLength": 600 },
+        "modelUsed": { "type": "string", "maxLength": 80 },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "agentName", "status", "durationMs", "inputSource", "outputSummary", "modelUsed", "orgId", "createdBy", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification entry with read/unread tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["critical_risk", "near_miss", "incident_reported", "incident_verified", "emergency_update", "agent_failure", "data_source"] },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "read": { "type": "boolean" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "category", "severity", "read", "userId", "orgId", "createdAt"]
+    },
+    "RiskConfig": {
+      "title": "RiskConfig",
+      "description": "Configurable weighted factors for explainable road risk scoring",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "historicalIncidentWeight": { "type": "number" },
+        "nearMissWeight": { "type": "number" },
+        "trafficDensityWeight": { "type": "number" },
+        "weatherVisibilityWeight": { "type": "number" },
+        "roadCharacteristicsWeight": { "type": "number" },
+        "pedestrianExposureWeight": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "historicalIncidentWeight", "nearMissWeight", "trafficDensityWeight", "weatherVisibilityWeight", "roadCharacteristicsWeight", "pedestrianExposureWeight", "updatedBy", "updatedAt"]
+    },
+    "DataImport": {
+      "title": "DataImport",
+      "description": "Record of uploaded traffic videos, images, or CSV datasets",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "dataType": { "type": "string", "enum": ["video", "image", "csv_incidents", "csv_segments", "sample_seed"] },
+        "recordCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "failed", "processing"] },
+        "summary": { "type": "string", "maxLength": 600 },
+        "orgId": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fileName", "dataType", "recordCount", "status", "summary", "orgId", "createdBy", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and security audit log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 180 },
+        "action": { "type": "string", "maxLength": 140 },
+        "target": { "type": "string", "maxLength": 180 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "action", "target", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private user account profiles" },
+    "/userRoles/{userId}": { "schema": { "$ref": "#/entities/UserRole" }, "description": "RBAC role assignments" },
+    "/roadSegments/{segmentId}": { "schema": { "$ref": "#/entities/RoadSegment" }, "description": "Geospatial monitored road segments" },
+    "/cameraSources/{cameraId}": { "schema": { "$ref": "#/entities/CameraSource" }, "description": "Camera source registry" },
+    "/incidents/{incidentId}": { "schema": { "$ref": "#/entities/Incident" }, "description": "Managed safety incidents" },
+    "/incidents/{incidentId}/comments/{commentId}": { "schema": { "$ref": "#/entities/IncidentComment" }, "description": "Internal incident review comments" },
+    "/nearMissEvents/{eventId}": { "schema": { "$ref": "#/entities/NearMissEvent" }, "description": "Collision prediction and near-miss records" },
+    "/behaviourEvents/{eventId}": { "schema": { "$ref": "#/entities/BehaviourEvent" }, "description": "Driving behaviour indicator events" },
+    "/pedestrianConflicts/{conflictId}": { "schema": { "$ref": "#/entities/PedestrianConflict" }, "description": "Pedestrian crossing conflict records" },
+    "/simulationScenarios/{scenarioId}": { "schema": { "$ref": "#/entities/SimulationScenario" }, "description": "Digital twin simulation scenarios" },
+    "/agentExecutions/{executionId}": { "schema": { "$ref": "#/entities/AgentExecution" }, "description": "Multi-agent execution audit logs" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/NotificationItem" }, "description": "User/org in-app notifications" },
+    "/riskConfig/{configId}": { "schema": { "$ref": "#/entities/RiskConfig" }, "description": "Configurable road risk weights" },
+    "/dataImports/{importId}": { "schema": { "$ref": "#/entities/DataImport" }, "description": "Data ingestion history" },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable operational audit logs" }
+  }
+}

@@ -1,0 +1,609 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Hardened Global Helpers ────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'vikram.j2025aids@sece.ac.in';
+    }
+
+    function roleDoc(uid) {
+      return get(/databases/$(database)/documents/userRoles/$(uid));
+    }
+
+    function hasRoleDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && hasRoleDoc() && roleDoc(request.auth.uid).data.role == 'super_admin' && roleDoc(request.auth.uid).data.active == true
+      );
+    }
+
+    function hasOrgAccess() {
+      return isAdmin() || (
+        isVerified() && hasRoleDoc() && roleDoc(request.auth.uid).data.active == true
+      );
+    }
+
+    function isEditor() {
+      return isAdmin() || (
+        isVerified() && hasRoleDoc() && roleDoc(request.auth.uid).data.active == true &&
+        roleDoc(request.auth.uid).data.role in ['traffic_authority', 'analyst', 'emergency_coordinator']
+      );
+    }
+
+    function isAuthorityOrAdmin() {
+      return isAdmin() || (
+        isVerified() && hasRoleDoc() && roleDoc(request.auth.uid).data.active == true &&
+        roleDoc(request.auth.uid).data.role == 'traffic_authority'
+      );
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidRole(role) {
+      return role in ['super_admin', 'traffic_authority', 'analyst', 'emergency_coordinator', 'viewer'];
+    }
+
+    // ─── Validation Blueprints ──────────────────────────────────────────────
+    function isValidUserProfile(d) {
+      return d.uid is string && isValidId(d.uid)
+        && isValidStr(d.email, 3, 180)
+        && isValidStr(d.displayName, 1, 120)
+        && isValidRole(d.role)
+        && (!('department' in d) || isValidStr(d.department, 0, 120))
+        && (!('region' in d) || isValidStr(d.region, 0, 120));
+    }
+
+    function isValidUserRole(d) {
+      return d.uid is string && isValidId(d.uid)
+        && isValidRole(d.role)
+        && isValidStr(d.orgId, 1, 80)
+        && d.active is bool;
+    }
+
+    function isValidRoadSegment(d) {
+      return isValidId(d.id)
+        && isValidStr(d.name, 1, 160)
+        && isValidStr(d.corridor, 1, 120)
+        && isValidStr(d.region, 1, 120)
+        && d.roadClass in ['expressway', 'arterial', 'collector', 'urban_intersection', 'school_zone', 'pedestrian_corridor']
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.endLat is number && d.endLat >= -90 && d.endLat <= 90
+        && d.endLng is number && d.endLng >= -180 && d.endLng <= 180
+        && d.riskScore is number && d.riskScore >= 0 && d.riskScore <= 100
+        && d.riskLevel in ['low', 'moderate', 'high', 'critical']
+        && d.confidence is number && d.confidence >= 0 && d.confidence <= 100
+        && d.dataSource in ['sample_dataset', 'csv_import', 'field_entry', 'weather_enriched']
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('lanes' in d) || d.lanes is number)
+        && (!('speedLimitKmh' in d) || d.speedLimitKmh is number)
+        && (!('trafficVolume' in d) || d.trafficVolume is number)
+        && (!('weatherCondition' in d) || isValidStr(d.weatherCondition, 0, 80))
+        && (!('visibilityKm' in d) || d.visibilityKm is number)
+        && (!('roadSurface' in d) || d.roadSurface in ['dry', 'wet', 'slick', 'damaged', 'unknown'])
+        && (!('historicalIncidentScore' in d) || d.historicalIncidentScore is number)
+        && (!('nearMissFrequency' in d) || d.nearMissFrequency is number)
+        && (!('pedestrianExposure' in d) || d.pedestrianExposure is number);
+    }
+
+    function isValidCameraSource(d) {
+      return isValidId(d.id)
+        && isValidStr(d.name, 1, 140)
+        && isValidId(d.segmentId)
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.sourceType in ['uploaded_video', 'rtsp_stream', 'http_mjpeg', 'sample_frame']
+        && d.status in ['unconfigured', 'disconnected', 'sample_media', 'active']
+        && d.calibrated is bool
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy);
+    }
+
+    function isValidIncident(d) {
+      return isValidId(d.id)
+        && isValidStr(d.title, 1, 180)
+        && isValidStr(d.description, 1, 2000)
+        && d.category in ['collision', 'near_miss', 'pedestrian_conflict', 'hazardous_driving', 'road_hazard', 'infrastructure_fault', 'weather_disruption']
+        && d.severity in ['low', 'medium', 'high', 'critical']
+        && d.status in ['reported', 'under_verification', 'verified', 'response_recommended', 'response_initiated', 'resolved', 'closed']
+        && isValidStr(d.locationLabel, 1, 180)
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.source in ['ai_detected', 'manual_report', 'csv_import', 'sample_dataset']
+        && d.confidence is number && d.confidence >= 0 && d.confidence <= 100
+        && d.humanVerified is bool
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('segmentId' in d) || isValidStr(d.segmentId, 0, 128))
+        && (!('assignedTo' in d) || isValidStr(d.assignedTo, 0, 128))
+        && (!('recommendedHospital' in d) || isValidStr(d.recommendedHospital, 0, 200));
+    }
+
+    function isValidIncidentComment(d) {
+      return isValidId(d.authorUid)
+        && isValidStr(d.authorName, 1, 120)
+        && isValidStr(d.body, 1, 1500);
+    }
+
+    function isValidNearMissEvent(d) {
+      return isValidId(d.id)
+        && isValidStr(d.locationLabel, 1, 160)
+        && d.eventType in ['rear_end', 'lateral_merge', 't_bone_conflict', 'head_on_risk', 'pedestrian_near_miss', 'cyclist_conflict']
+        && d.severity in ['low', 'medium', 'high', 'critical']
+        && d.ttcSeconds is number && d.ttcSeconds >= 0 && d.ttcSeconds <= 600
+        && d.cpaMeters is number && d.cpaMeters >= 0 && d.cpaMeters <= 1000
+        && d.collisionRiskPct is number && d.collisionRiskPct >= 0 && d.collisionRiskPct <= 100
+        && d.confidence is number && d.confidence >= 0 && d.confidence <= 100
+        && d.calibrated is bool
+        && isValidStr(d.participantsSummary, 1, 240)
+        && isValidStr(d.explanation, 1, 1200)
+        && d.sourceType in ['video_analysis', 'image_analysis', 'kinematic_calc', 'sample_dataset']
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('segmentId' in d) || isValidStr(d.segmentId, 0, 128))
+        && (!('relativeSpeedKmh' in d) || d.relativeSpeedKmh is number)
+        && (!('recommendedAction' in d) || isValidStr(d.recommendedAction, 0, 600));
+    }
+
+    function isValidBehaviourEvent(d) {
+      return isValidId(d.id)
+        && isValidStr(d.locationLabel, 1, 160)
+        && isValidStr(d.objectId, 1, 60)
+        && d.category in ['aggressive_lane_change', 'unsafe_overtaking', 'tailgating', 'abrupt_braking', 'speed_variance', 'wrong_way_indicator']
+        && d.severity in ['low', 'medium', 'high', 'critical']
+        && isValidStr(d.evidence, 1, 800)
+        && d.confidence is number && d.confidence >= 0 && d.confidence <= 100
+        && d.riskContribution is number && d.riskContribution >= 0 && d.riskContribution <= 100
+        && d.reviewed is bool
+        && d.sourceType in ['video_analysis', 'image_analysis', 'sample_dataset']
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('segmentId' in d) || isValidStr(d.segmentId, 0, 128));
+    }
+
+    function isValidPedestrianConflict(d) {
+      return isValidId(d.id)
+        && isValidStr(d.crossingLabel, 1, 160)
+        && d.conflictType in ['unyielding_turn', 'midblock_crossing', 'signal_phase_conflict', 'poor_visibility_approach', 'cyclist_door_zone']
+        && d.severity in ['low', 'medium', 'high', 'critical']
+        && d.pedestrianCount is number && d.pedestrianCount >= 0 && d.pedestrianCount <= 500
+        && d.minProximityMeters is number && d.minProximityMeters >= 0 && d.minProximityMeters <= 500
+        && d.calibrated is bool
+        && isValidStr(d.recommendedIntervention, 1, 500)
+        && d.confidence is number && d.confidence >= 0 && d.confidence <= 100
+        && d.sourceType in ['image_analysis', 'video_analysis', 'sample_dataset']
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('segmentId' in d) || isValidStr(d.segmentId, 0, 128));
+    }
+
+    function isValidSimulationScenario(d) {
+      return isValidId(d.id)
+        && isValidStr(d.name, 1, 160)
+        && d.engineMode in ['fallback_kinematic', 'sumo']
+        && d.trafficVolumePct is number && d.trafficVolumePct >= 10 && d.trafficVolumePct <= 400
+        && d.pedestrianActivityPct is number && d.pedestrianActivityPct >= 0 && d.pedestrianActivityPct <= 400
+        && d.speedLimitKmh is number && d.speedLimitKmh >= 10 && d.speedLimitKmh <= 160
+        && d.signalGreenSec is number && d.signalGreenSec >= 10 && d.signalGreenSec <= 180
+        && d.roadClosed is bool
+        && d.hasPedestrianCrossing is bool
+        && d.baselineRiskScore is number && d.baselineRiskScore >= 0 && d.baselineRiskScore <= 100
+        && d.simulatedRiskScore is number && d.simulatedRiskScore >= 0 && d.simulatedRiskScore <= 100
+        && d.estimatedConflicts is number && d.estimatedConflicts >= 0
+        && d.avgDelaySec is number && d.avgDelaySec >= 0
+        && d.congestionIndex is number && d.congestionIndex >= 0 && d.congestionIndex <= 100
+        && isValidStr(d.summary, 1, 800)
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('segmentId' in d) || isValidStr(d.segmentId, 0, 128));
+    }
+
+    function isValidAgentExecution(d) {
+      return isValidId(d.id)
+        && isValidStr(d.agentName, 1, 100)
+        && d.status in ['completed', 'failed', 'skipped']
+        && d.durationMs is number && d.durationMs >= 0
+        && isValidStr(d.inputSource, 1, 160)
+        && isValidStr(d.outputSummary, 1, 1200)
+        && isValidStr(d.modelUsed, 1, 80)
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy)
+        && (!('errorMessage' in d) || isValidStr(d.errorMessage, 0, 600));
+    }
+
+    function isValidNotification(d) {
+      return isValidId(d.id)
+        && isValidStr(d.title, 1, 160)
+        && isValidStr(d.message, 1, 600)
+        && d.category in ['critical_risk', 'near_miss', 'incident_reported', 'incident_verified', 'emergency_update', 'agent_failure', 'data_source']
+        && d.severity in ['info', 'warning', 'critical']
+        && d.read is bool
+        && isValidId(d.userId)
+        && isValidStr(d.orgId, 1, 80);
+    }
+
+    function isValidRiskConfig(d) {
+      return isValidId(d.id)
+        && d.historicalIncidentWeight is number && d.historicalIncidentWeight >= 0 && d.historicalIncidentWeight <= 100
+        && d.nearMissWeight is number && d.nearMissWeight >= 0 && d.nearMissWeight <= 100
+        && d.trafficDensityWeight is number && d.trafficDensityWeight >= 0 && d.trafficDensityWeight <= 100
+        && d.weatherVisibilityWeight is number && d.weatherVisibilityWeight >= 0 && d.weatherVisibilityWeight <= 100
+        && d.roadCharacteristicsWeight is number && d.roadCharacteristicsWeight >= 0 && d.roadCharacteristicsWeight <= 100
+        && d.pedestrianExposureWeight is number && d.pedestrianExposureWeight >= 0 && d.pedestrianExposureWeight <= 100
+        && isValidId(d.updatedBy);
+    }
+
+    function isValidDataImport(d) {
+      return isValidId(d.id)
+        && isValidStr(d.fileName, 1, 200)
+        && d.dataType in ['video', 'image', 'csv_incidents', 'csv_segments', 'sample_seed']
+        && d.recordCount is number && d.recordCount >= 0
+        && d.status in ['completed', 'failed', 'processing']
+        && isValidStr(d.summary, 1, 600)
+        && isValidStr(d.orgId, 1, 80)
+        && isValidId(d.createdBy);
+    }
+
+    function isValidAuditLog(d) {
+      return isValidId(d.id)
+        && isValidId(d.actorUid)
+        && isValidStr(d.actorEmail, 3, 180)
+        && isValidStr(d.action, 1, 140)
+        && isValidStr(d.target, 1, 180)
+        && isValidStr(d.details, 1, 600);
+    }
+
+    // ─── Startup Connection Test Path ───────────────────────────────────────
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ─── Users (PII strictly isolated) ──────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'department', 'region', 'createdAt', 'updatedAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'viewer' || isBootstrappedAdmin());
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'region', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ─── User Roles (RBAC Source of Truth) ──────────────────────────────────
+    match /userRoles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUserRole(incoming())
+        && incoming().keys().hasAll(['uid', 'role', 'orgId', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'role', 'orgId', 'active', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().uid == request.auth.uid && incoming().role == 'viewer' && incoming().active == true) ||
+          (isOwner(userId) && incoming().uid == request.auth.uid && isBootstrappedAdmin() && incoming().role == 'super_admin' && incoming().active == true) ||
+          isAdmin()
+        );
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidUserRole(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'orgId', 'active', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ─── Road Segments ──────────────────────────────────────────────────────
+    match /roadSegments/{segmentId} {
+      allow get: if isValidId(segmentId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(segmentId)
+        && isEditor()
+        && isValidRoadSegment(incoming())
+        && incoming().keys().hasAll(['id', 'name', 'corridor', 'region', 'roadClass', 'lat', 'lng', 'endLat', 'endLng', 'riskScore', 'riskLevel', 'confidence', 'dataSource', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'corridor', 'region', 'roadClass', 'lat', 'lng', 'endLat', 'endLng', 'lanes', 'speedLimitKmh', 'trafficVolume', 'weatherCondition', 'visibilityKm', 'roadSurface', 'historicalIncidentScore', 'nearMissFrequency', 'pedestrianExposure', 'riskScore', 'riskLevel', 'confidence', 'dataSource', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().id == segmentId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(segmentId)
+        && isValidRoadSegment(incoming())
+        && isEditor()
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'trafficVolume', 'weatherCondition', 'visibilityKm', 'roadSurface',
+            'historicalIncidentScore', 'nearMissFrequency', 'pedestrianExposure',
+            'riskScore', 'riskLevel', 'confidence', 'dataSource', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(segmentId) && isAuthorityOrAdmin();
+    }
+
+    // ─── Camera Sources ─────────────────────────────────────────────────────
+    match /cameraSources/{cameraId} {
+      allow get: if isValidId(cameraId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(cameraId)
+        && isEditor()
+        && isValidCameraSource(incoming())
+        && incoming().keys().hasAll(['id', 'name', 'segmentId', 'lat', 'lng', 'sourceType', 'status', 'calibrated', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'segmentId', 'lat', 'lng', 'sourceType', 'status', 'calibrated', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().id == cameraId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(cameraId)
+        && isValidCameraSource(incoming())
+        && isEditor()
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'calibrated', 'sourceType', 'updatedAt']);
+      allow delete: if isValidId(cameraId) && isAuthorityOrAdmin();
+    }
+
+    // ─── Incidents & Comments ───────────────────────────────────────────────
+    match /incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(incidentId)
+        && isEditor()
+        && isValidIncident(incoming())
+        && incoming().keys().hasAll(['id', 'title', 'description', 'category', 'severity', 'status', 'locationLabel', 'lat', 'lng', 'source', 'confidence', 'humanVerified', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'title', 'description', 'category', 'severity', 'status', 'segmentId', 'locationLabel', 'lat', 'lng', 'source', 'confidence', 'assignedTo', 'recommendedHospital', 'humanVerified', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().id == incidentId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(incidentId)
+        && isValidIncident(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'closed' && isEditor() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'severity', 'assignedTo', 'recommendedHospital', 'humanVerified', 'description', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(incidentId) && isAdmin();
+
+      match /comments/{commentId} {
+        allow get: if isValidId(incidentId) && isValidId(commentId) && hasOrgAccess();
+        allow list: if isValidId(incidentId) && hasOrgAccess();
+        allow create: if isValidId(incidentId) && isValidId(commentId)
+          && isEditor()
+          && exists(/databases/$(database)/documents/incidents/$(incidentId))
+          && isValidIncidentComment(incoming())
+          && incoming().keys().hasAll(['authorUid', 'authorName', 'body', 'createdAt'])
+          && incoming().keys().hasOnly(['authorUid', 'authorName', 'body', 'createdAt'])
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+      }
+    }
+
+    // ─── Near-Miss Events ───────────────────────────────────────────────────
+    match /nearMissEvents/{eventId} {
+      allow get: if isValidId(eventId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(eventId)
+        && isEditor()
+        && isValidNearMissEvent(incoming())
+        && incoming().keys().hasAll(['id', 'locationLabel', 'eventType', 'severity', 'ttcSeconds', 'cpaMeters', 'collisionRiskPct', 'confidence', 'calibrated', 'participantsSummary', 'explanation', 'sourceType', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'segmentId', 'locationLabel', 'eventType', 'severity', 'ttcSeconds', 'cpaMeters', 'relativeSpeedKmh', 'collisionRiskPct', 'confidence', 'calibrated', 'participantsSummary', 'explanation', 'recommendedAction', 'sourceType', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().id == eventId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(eventId) && isAuthorityOrAdmin();
+    }
+
+    // ─── Behaviour Events ───────────────────────────────────────────────────
+    match /behaviourEvents/{eventId} {
+      allow get: if isValidId(eventId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(eventId)
+        && isEditor()
+        && isValidBehaviourEvent(incoming())
+        && incoming().keys().hasAll(['id', 'locationLabel', 'objectId', 'category', 'severity', 'evidence', 'confidence', 'riskContribution', 'reviewed', 'sourceType', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'segmentId', 'locationLabel', 'objectId', 'category', 'severity', 'evidence', 'confidence', 'riskContribution', 'reviewed', 'sourceType', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().id == eventId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(eventId)
+        && isValidBehaviourEvent(incoming())
+        && isEditor()
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reviewed']);
+      allow delete: if isValidId(eventId) && isAuthorityOrAdmin();
+    }
+
+    // ─── Pedestrian Conflicts ───────────────────────────────────────────────
+    match /pedestrianConflicts/{conflictId} {
+      allow get: if isValidId(conflictId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(conflictId)
+        && isEditor()
+        && isValidPedestrianConflict(incoming())
+        && incoming().keys().hasAll(['id', 'crossingLabel', 'conflictType', 'severity', 'pedestrianCount', 'minProximityMeters', 'calibrated', 'recommendedIntervention', 'confidence', 'sourceType', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'segmentId', 'crossingLabel', 'conflictType', 'severity', 'pedestrianCount', 'minProximityMeters', 'calibrated', 'recommendedIntervention', 'confidence', 'sourceType', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().id == conflictId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(conflictId) && isAuthorityOrAdmin();
+    }
+
+    // ─── Simulation Scenarios ───────────────────────────────────────────────
+    match /simulationScenarios/{scenarioId} {
+      allow get: if isValidId(scenarioId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(scenarioId)
+        && isEditor()
+        && isValidSimulationScenario(incoming())
+        && incoming().keys().hasAll(['id', 'name', 'engineMode', 'trafficVolumePct', 'pedestrianActivityPct', 'speedLimitKmh', 'signalGreenSec', 'roadClosed', 'hasPedestrianCrossing', 'baselineRiskScore', 'simulatedRiskScore', 'estimatedConflicts', 'avgDelaySec', 'congestionIndex', 'summary', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'segmentId', 'engineMode', 'trafficVolumePct', 'pedestrianActivityPct', 'speedLimitKmh', 'signalGreenSec', 'roadClosed', 'hasPedestrianCrossing', 'baselineRiskScore', 'simulatedRiskScore', 'estimatedConflicts', 'avgDelaySec', 'congestionIndex', 'summary', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().id == scenarioId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(scenarioId) && (isAdmin() || existing().createdBy == request.auth.uid);
+    }
+
+    // ─── AI Agent Executions ────────────────────────────────────────────────
+    match /agentExecutions/{executionId} {
+      allow get: if isValidId(executionId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(executionId)
+        && hasOrgAccess()
+        && isValidAgentExecution(incoming())
+        && incoming().keys().hasAll(['id', 'agentName', 'status', 'durationMs', 'inputSource', 'outputSummary', 'modelUsed', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'agentName', 'status', 'durationMs', 'inputSource', 'outputSummary', 'errorMessage', 'modelUsed', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().id == executionId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    // ─── Notifications ──────────────────────────────────────────────────────
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(notificationId)
+        && isEditor()
+        && isValidNotification(incoming())
+        && incoming().keys().hasAll(['id', 'title', 'message', 'category', 'severity', 'read', 'userId', 'orgId', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'title', 'message', 'category', 'severity', 'read', 'userId', 'orgId', 'createdAt'])
+        && incoming().id == notificationId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isValidNotification(incoming())
+        && hasOrgAccess()
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // ─── Risk Scoring Weights Config ────────────────────────────────────────
+    match /riskConfig/{configId} {
+      allow get: if isValidId(configId) && hasOrgAccess();
+      allow list: if hasOrgAccess();
+      allow create: if isValidId(configId)
+        && isAuthorityOrAdmin()
+        && isValidRiskConfig(incoming())
+        && incoming().keys().hasAll(['id', 'historicalIncidentWeight', 'nearMissWeight', 'trafficDensityWeight', 'weatherVisibilityWeight', 'roadCharacteristicsWeight', 'pedestrianExposureWeight', 'updatedBy', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'historicalIncidentWeight', 'nearMissWeight', 'trafficDensityWeight', 'weatherVisibilityWeight', 'roadCharacteristicsWeight', 'pedestrianExposureWeight', 'updatedBy', 'updatedAt'])
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAuthorityOrAdmin()
+        && isValidRiskConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['historicalIncidentWeight', 'nearMissWeight', 'trafficDensityWeight', 'weatherVisibilityWeight', 'roadCharacteristicsWeight', 'pedestrianExposureWeight', 'updatedBy', 'updatedAt']);
+    }
+
+    // ─── Data Imports ───────────────────────────────────────────────────────
+    match /dataImports/{importId} {
+      allow get: if isValidId(importId) && hasOrgAccess();
+      allow list: if hasOrgAccess() && existing().orgId == 'roadguard-default';
+      allow create: if isValidId(importId)
+        && isEditor()
+        && isValidDataImport(incoming())
+        && incoming().keys().hasAll(['id', 'fileName', 'dataType', 'recordCount', 'status', 'summary', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'fileName', 'dataType', 'recordCount', 'status', 'summary', 'orgId', 'createdBy', 'createdAt'])
+        && incoming().id == importId
+        && incoming().orgId == 'roadguard-default'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    // ─── Audit Logs (Append-Only) ───────────────────────────────────────────
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAuthorityOrAdmin();
+      allow list: if isAuthorityOrAdmin();
+      allow create: if isValidId(logId)
+        && hasOrgAccess()
+        && isValidAuditLog(incoming())
+        && incoming().keys().hasAll(['id', 'actorUid', 'actorEmail', 'action', 'target', 'details', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'actorUid', 'actorEmail', 'action', 'target', 'details', 'createdAt'])
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+  }
+}

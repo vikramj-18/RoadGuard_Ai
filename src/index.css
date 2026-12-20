@@ -1,0 +1,325 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-rg-bg: #080D18;
+  --color-rg-surface: #101827;
+  --color-rg-card: #141F30;
+  --color-rg-elevated: #182538;
+  --color-rg-border: #1E2D44;
+  --color-rg-primary: #39A9FF;
+  --color-rg-cyan: #26D9C8;
+  --color-rg-violet: #8B7CFF;
+  --color-rg-danger: #FF5268;
+  --color-rg-warning: #FFB84D;
+  --color-rg-success: #38D99B;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--rg-bg);
+    color: var(--rg-text);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :root {
+    --rg-bg: #F3F6FA;
+    --rg-surface: #FFFFFF;
+    --rg-card: #FFFFFF;
+    --rg-elevated: #F8FAFC;
+    --rg-border: #E2E8F0;
+    --rg-text: #0F172A;
+    --rg-muted: #64748B;
+    --rg-ring: rgba(57, 169, 255, 0.55);
+  }
+
+  .dark {
+    --rg-bg: #080D18;
+    --rg-surface: #101827;
+    --rg-card: #141F30;
+    --color-rg-card-hover: #182538;
+    --rg-elevated: #182538;
+    --rg-border: #1E2D44;
+    --rg-text: #F1F5F9;
+    --rg-muted: #94A3B8;
+    --rg-ring: rgba(57, 169, 255, 0.7);
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--rg-ring);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+}
+
+/* Smooth compositor-only view entry */
+@keyframes rgViewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rg-view-enter {
+  animation: rgViewEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rgFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.rg-fade-in {
+  animation: rgFadeIn 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rgScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.rg-scale-in {
+  animation: rgScaleIn 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rgShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.rg-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.12) 25%,
+    rgba(148, 163, 184, 0.22) 50%,
+    rgba(148, 163, 184, 0.12) 75%
+  );
+  background-size: 200% 100%;
+  animation: rgShimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rg-view-enter,
+  .rg-fade-in,
+  .rg-scale-in,
+  .rg-skeleton {
+    animation: none !important;
+    transition: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom subtle scrollbars for command centre density */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}
+
+/* Subtle dot-grid canvas pattern for telemetry frames */
+.rg-grid-surface {
+  background-image:
+    linear-gradient(to right, rgba(30, 45, 68, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 45, 68, 0.45) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Google Maps inspired styling for Leaflet */
+.leaflet-container {
+  font-family: "Roboto", var(--font-sans), Arial, sans-serif;
+  background: #e5e3df;
+}
+
+.rg-map-night .leaflet-container {
+  background: #17263c;
+}
+
+.rg-map-satellite .leaflet-container {
+  background: #1b2a1e;
+}
+
+/* Crisp Google Maps color grading on roadmap & terrain tiles only (pins/popups stay untouched) */
+.rg-map-roadmap .leaflet-tile-pane {
+  filter: saturate(1.24) contrast(1.04) brightness(1.01);
+}
+
+.rg-map-terrain .leaflet-tile-pane {
+  filter: saturate(1.12) contrast(1.03);
+}
+
+.rg-gmap-divicon {
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Layer preview thumbnail swatches */
+.rg-swatch-roadmap {
+  background:
+    linear-gradient(125deg, transparent 42%, #fbbc04 42%, #fbbc04 48%, transparent 48%),
+    linear-gradient(35deg, transparent 44%, #ffffff 44%, #ffffff 52%, transparent 52%),
+    radial-gradient(circle at 80% 25%, #8ab4f8 0 28%, transparent 29%),
+    radial-gradient(circle at 22% 76%, #a8dab5 0 26%, transparent 27%),
+    #f1f3f4;
+}
+
+.rg-swatch-satellite {
+  background:
+    radial-gradient(circle at 30% 35%, #4a6b48 0 32%, transparent 33%),
+    radial-gradient(circle at 75% 65%, #37513c 0 28%, transparent 29%),
+    linear-gradient(140deg, #1f3329 0%, #3a523e 48%, #26384d 100%);
+}
+
+.rg-swatch-terrain {
+  background:
+    radial-gradient(circle at 28% 35%, #b7d9b0 0 36%, transparent 37%),
+    radial-gradient(circle at 76% 68%, #d7d2bd 0 34%, transparent 35%),
+    linear-gradient(135deg, #c8e6c9 0%, #e8e4d4 52%, #b3e5fc 100%);
+}
+
+.rg-swatch-night {
+  background:
+    linear-gradient(125deg, transparent 44%, #3c5d87 44%, #3c5d87 49%, transparent 49%),
+    linear-gradient(35deg, transparent 42%, #243b55 42%, #243b55 50%, transparent 50%),
+    #17263c;
+}
+
+/* Google Maps white InfoWindow popups & tooltips */
+.rg-gmap .leaflet-tooltip,
+.rg-gmap-tooltip {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  color: #202124 !important;
+  border: 1px solid #dadce0 !important;
+  border-radius: 8px !important;
+  padding: 7px 11px !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2) !important;
+}
+
+.rg-gmap .leaflet-tooltip-top::before {
+  border-top-color: rgba(255, 255, 255, 0.98) !important;
+}
+
+.rg-gmap .leaflet-tooltip-bottom::before {
+  border-bottom-color: rgba(255, 255, 255, 0.98) !important;
+}
+
+.rg-gmap .leaflet-tooltip-left::before {
+  border-left-color: rgba(255, 255, 255, 0.98) !important;
+}
+
+.rg-gmap .leaflet-tooltip-right::before {
+  border-right-color: rgba(255, 255, 255, 0.98) !important;
+}
+
+.rg-gmap .leaflet-popup-content-wrapper,
+.rg-gmap .leaflet-popup-tip {
+  background-color: #ffffff !important;
+  color: #202124 !important;
+  border: none !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28) !important;
+}
+
+.rg-gmap .leaflet-popup-content-wrapper {
+  border-radius: 10px !important;
+}
+
+.rg-gmap .leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.rg-gmap .leaflet-popup-close-button {
+  color: #5f6368 !important;
+  padding: 6px 8px 0 0 !important;
+}
+
+.rg-gmap .leaflet-control-scale-line {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #202124 !important;
+  border: 1px solid #5f6368 !important;
+  border-top: none !important;
+  font-size: 9px !important;
+  font-weight: 500;
+  line-height: 1.2 !important;
+  padding: 1px 4px !important;
+}
+
+.rg-gmap .leaflet-control-attribution {
+  font-size: 9.5px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: #3c4043 !important;
+  padding: 1px 6px !important;
+  border-top-left-radius: 4px;
+}
+
+.rg-gmap .leaflet-control-attribution a {
+  color: #1a73e8 !important;
+  text-decoration: none;
+}
+
+.rg-gmap .leaflet-bottom.leaflet-right {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+/* Custom sleek range sliders */
+input[type='range'] {
+  height: 5px;
+  border-radius: 9999px;
+  cursor: pointer;
+}
